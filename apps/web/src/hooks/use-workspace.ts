@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, api } from "@/lib/api";
-import type { DocumentOut, HealthOut, UiMessage } from "@/lib/types";
+import type { DocumentOut, HealthOut, SourceRef, UiMessage } from "@/lib/types";
 
 const SESSION_KEY = "seekwell.sessionId";
 const MESSAGES_KEY = "seekwell.messages";
@@ -48,8 +48,12 @@ export function useWorkspace() {
   const [uploadState, setUploadState] = useState<UploadState | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
+  const [localPdfUrls, setLocalPdfUrls] = useState<Record<string, string>>({});
+  const [viewerPage, setViewerPage] = useState<number>(1);
   const uploadQueueRef = useRef<File[]>([]);
   const uploadingRef = useRef(false);
+  const localPdfUrlsRef = useRef<Record<string, string>>({});
 
   // -- restore session + messages ---------------------------------------
   useEffect(() => {
@@ -97,11 +101,28 @@ export function useWorkspace() {
     }
   }, []);
 
+  useEffect(() => {
+    localPdfUrlsRef.current = localPdfUrls;
+  }, [localPdfUrls]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(localPdfUrlsRef.current).forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+    };
+  }, []);
+
   const refreshDocuments = useCallback(async () => {
     // documentsLoading starts as `true`, so no synchronous setState is
     // needed before the fetch on mount.
     try {
-      setDocuments(await api.listDocuments());
+      const list = await api.listDocuments();
+      setDocuments(list);
+      setActiveDocumentId((prev) => {
+        if (prev && list.some((doc) => doc.id === prev)) return prev;
+        return list.length > 0 ? list[0].id : null;
+      });
     } catch (error) {
       setBannerError(errorMessage(error, "Could not load your documents."));
     } finally {
@@ -134,7 +155,14 @@ export function useWorkspace() {
           const result = await api.uploadDocument(file, (progress) =>
             setUploadState({ filename: file.name, progress }),
           );
+          const objectUrl = URL.createObjectURL(file);
+          setLocalPdfUrls((prev) => ({
+            ...prev,
+            [result.document.id]: objectUrl,
+          }));
           setDocuments((prev) => [result.document, ...prev]);
+          setActiveDocumentId(result.document.id);
+          setViewerPage(1);
           setBannerError(null);
         } catch (error) {
           setBannerError(
@@ -170,7 +198,21 @@ export function useWorkspace() {
       setDeletingId(document.id);
       try {
         await api.deleteDocument(document.id);
-        setDocuments((prev) => prev.filter((d) => d.id !== document.id));
+        setLocalPdfUrls((prev) => {
+          const existing = prev[document.id];
+          if (existing) URL.revokeObjectURL(existing);
+          const next = { ...prev };
+          delete next[document.id];
+          return next;
+        });
+        setDocuments((prev) => {
+          const remaining = prev.filter((d) => d.id !== document.id);
+          setActiveDocumentId((current) => {
+            if (current !== document.id) return current;
+            return remaining.length > 0 ? remaining[0].id : null;
+          });
+          return remaining;
+        });
         void refreshHealth();
       } catch (error) {
         setBannerError(
@@ -233,6 +275,43 @@ export function useWorkspace() {
     setBannerError(null);
   }, []);
 
+  const selectDocument = useCallback((documentId: string, page = 1) => {
+    setActiveDocumentId(documentId);
+    setViewerPage(Math.max(1, page));
+  }, []);
+
+  const attachLocalPdf = useCallback((documentId: string, file: File) => {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setBannerError("Only PDF files can be previewed.");
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setLocalPdfUrls((prev) => {
+      const existing = prev[documentId];
+      if (existing) URL.revokeObjectURL(existing);
+      return { ...prev, [documentId]: objectUrl };
+    });
+    setActiveDocumentId(documentId);
+    setViewerPage(1);
+    setBannerError(null);
+  }, []);
+
+  const focusCitation = useCallback(
+    (source: SourceRef) => {
+      const match =
+        documents.find((d) => source.document_id && d.id === source.document_id) ??
+        documents.find((d) => d.filename === source.source);
+      if (match) {
+        setActiveDocumentId(match.id);
+        const targetPage = Number.isFinite(source.page)
+          ? Math.min(Math.max(1, source.page), Math.max(1, match.pages))
+          : 1;
+        setViewerPage(targetPage);
+      }
+    },
+    [documents],
+  );
+
   return {
     healthState,
     documents,
@@ -243,6 +322,13 @@ export function useWorkspace() {
     deletingId,
     bannerError,
     setBannerError,
+    activeDocumentId,
+    localPdfUrls,
+    viewerPage,
+    setViewerPage,
+    selectDocument,
+    attachLocalPdf,
+    focusCitation,
     refreshHealth,
     refreshDocuments,
     uploadFiles,

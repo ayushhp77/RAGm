@@ -3,169 +3,171 @@
 import { Fragment, useEffect, useRef } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { BookOpen, Bot, User } from "lucide-react";
+import { BookOpen } from "lucide-react";
 
 import type { SourceRef, UiMessage } from "@/lib/types";
 import { formatScore } from "@/lib/format";
 
-/** Tailwind styles for assistant markdown (no typography plugin needed). */
+/** Editorial markdown styles for assistant responses. */
 const MARKDOWN =
-  "break-words text-sm leading-relaxed " +
-  "[&_p]:my-3 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 " +
-  "[&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5 " +
-  "[&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-5 " +
-  "[&_li]:my-1 [&_li]:marker:text-indigo-500 " +
-  // Highlight system (must match prompts.py): red = important, yellow =
-  // feature, green = example/application. Headings are the red titles.
-  "[&_strong]:rounded [&_strong]:bg-red-100 [&_strong]:px-1 " +
-  "[&_strong]:font-semibold [&_strong]:text-red-900 " +
-  "dark:[&_strong]:bg-red-500/20 dark:[&_strong]:text-red-100 " +
-  "[&_em]:rounded [&_em]:bg-amber-100 [&_em]:px-1 [&_em]:italic " +
-  "[&_em]:text-amber-900 dark:[&_em]:bg-amber-400/25 dark:[&_em]:text-amber-100 " +
-  "[&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-base [&_h1]:font-bold " +
-  "[&_h1]:text-red-700 [&_h1]:dark:text-red-300 " +
-  "[&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-[15px] [&_h2]:font-bold " +
-  "[&_h2]:text-red-700 [&_h2]:dark:text-red-300 " +
-  "[&_h3]:mt-2.5 [&_h3]:mb-1 [&_h3]:font-semibold " +
-  "[&_h3]:text-red-700 [&_h3]:dark:text-red-300 " +
-  "[&_a]:text-indigo-600 [&_a]:underline [&_a]:dark:text-indigo-400 " +
-  "[&_code]:rounded [&_code]:bg-emerald-100 [&_code]:px-1 [&_code]:py-0.5 " +
-  "[&_code]:font-sans [&_code]:text-[13px] [&_code]:font-medium " +
-  "[&_code]:text-emerald-900 dark:[&_code]:bg-emerald-400/20 " +
-  "[&_code]:dark:text-emerald-100 " +
-  "[&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-zinc-100 " +
-  "[&_pre]:p-3 [&_pre]:dark:bg-zinc-800 " +
-  "[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:font-mono " +
-  "[&_pre_code]:text-inherit " +
-  "[&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-300 " +
-  "[&_blockquote]:pl-3 [&_blockquote]:text-zinc-500 [&_blockquote]:dark:border-zinc-600 " +
-  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-[13px] " +
-  "[&_th]:border [&_th]:border-zinc-200 [&_th]:bg-zinc-50 [&_th]:px-2 [&_th]:py-1 " +
-  "[&_th]:text-left [&_th]:dark:border-zinc-700 [&_th]:dark:bg-zinc-800 " +
-  "[&_td]:border [&_td]:border-zinc-200 [&_td]:px-2 [&_td]:py-1 [&_td]:align-top [&_td]:dark:border-zinc-700 " +
-  "[&_hr]:my-3 [&_hr]:border-zinc-200 [&_hr]:dark:border-zinc-700";
+  "break-words text-[13.5px] leading-[1.65] text-[#191919] " +
+  "[&_p]:my-2.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 " +
+  "[&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5 " +
+  "[&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-5 " +
+  "[&_li]:my-1 [&_li]:marker:text-[#526B62] " +
+  // Highlight system (matches prompts.py): important, feature, example.
+  "[&_strong]:rounded-[4px] [&_strong]:bg-[#F2E6E4] [&_strong]:px-1 [&_strong]:py-0.5 " +
+  "[&_strong]:font-semibold [&_strong]:text-[#6B2D28] " +
+  "[&_em]:rounded-[4px] [&_em]:bg-[#F3ECD8] [&_em]:px-1 [&_em]:py-0.5 [&_em]:italic " +
+  "[&_em]:text-[#6A521D] " +
+  "[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:border-b [&_h1]:border-[#DAD7CE] [&_h1]:pb-1 [&_h1]:text-[15px] [&_h1]:font-semibold [&_h1]:tracking-tight [&_h1]:text-[#191919] " +
+  "[&_h2]:mt-3.5 [&_h2]:mb-1.5 [&_h2]:text-[14px] [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-[#191919] " +
+  "[&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:text-[13.5px] [&_h3]:font-semibold [&_h3]:text-[#526B62] " +
+  "[&_a]:text-[#526B62] [&_a]:underline [&_a]:underline-offset-2 " +
+  "[&_code]:rounded-[4px] [&_code]:bg-[#E6ECE9] [&_code]:px-1 [&_code]:py-0.5 " +
+  "[&_code]:font-mono [&_code]:text-[12px] [&_code]:font-medium [&_code]:text-[#334941] " +
+  "[&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-[6px] [&_pre]:border [&_pre]:border-[#DAD7CE] [&_pre]:bg-[#F5F3ED] [&_pre]:p-3 " +
+  "[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:font-mono [&_pre_code]:text-[12px] [&_pre_code]:text-[#191919] " +
+  "[&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-[#526B62] [&_blockquote]:pl-3 [&_blockquote]:text-[#77756F] " +
+  "[&_table]:w-full [&_table]:border-collapse [&_table]:text-[12.5px] " +
+  "[&_th]:border-b [&_th]:border-[#DAD7CE] [&_th]:bg-[#EAE8E1] [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th]:text-[#191919] " +
+  "[&_td]:border-t [&_td]:border-[#DAD7CE]/70 [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:align-top " +
+  "[&_hr]:my-4 [&_hr]:border-[#DAD7CE]";
 
 /**
- * Tables get a horizontal-scroll wrapper so wide tables (file paths, long
- * purposes) scroll inside the bubble instead of breaking the layout.
+ * Tables get a horizontal-scroll wrapper so wide tables scroll cleanly
+ * inside the assistant pane.
  */
 const MARKDOWN_COMPONENTS: Components = {
   table: ({ children }) => (
-    <div className="my-2 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
-      <table className="w-full border-collapse text-[13px] leading-relaxed">
+    <div className="my-3 overflow-x-auto rounded-[6px] border border-[#DAD7CE] bg-[#FFFFFF]">
+      <table className="w-full border-collapse text-[12.5px] leading-relaxed">
         {children}
       </table>
     </div>
   ),
 };
 
-/** Explains the red/yellow/green highlight system used in assistant answers. */
+/** Explains the semantic highlight convention used in assistant responses. */
 export function HighlightLegend() {
   return (
     <div
-      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-zinc-500 dark:text-zinc-400"
+      className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[11px] text-[#77756F]"
       aria-label="Highlight legend"
     >
-      <span className="font-medium">Highlights:</span>
-      <span className="rounded bg-red-100 px-1.5 py-0.5 font-semibold text-red-900 dark:bg-red-500/20 dark:text-red-100">
-        Important
+      <span className="font-mono text-[10px] uppercase tracking-wider">
+        Markup:
       </span>
-      <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900 italic dark:bg-amber-400/25 dark:text-amber-100">
+      <span className="rounded-[4px] bg-[#F2E6E4] px-1.5 py-0.5 font-medium text-[#6B2D28]">
+        Key term
+      </span>
+      <span className="rounded-[4px] bg-[#F3ECD8] px-1.5 py-0.5 italic text-[#6A521D]">
         Feature
       </span>
-      <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-900 dark:bg-emerald-400/20 dark:text-emerald-100">
+      <span className="rounded-[4px] bg-[#E6ECE9] px-1.5 py-0.5 font-mono text-[10px] text-[#334941]">
         Example
       </span>
     </div>
   );
 }
 
-function SourceChips({ sources }: { sources?: SourceRef[] }) {
+function SourceChips({
+  sources,
+  onFocusCitation,
+}: {
+  sources?: SourceRef[];
+  onFocusCitation?: (source: SourceRef) => void;
+}) {
   if (!sources || sources.length === 0) return null;
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Sources">
-      {sources.map((source, index) => {
-        const score = formatScore(source.score);
-        return (
-          <span
-            key={`${source.source}-${source.page}-${index}`}
-            className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-            title={score ?? undefined}
-          >
-            <BookOpen className="h-3 w-3" aria-hidden />
-            {source.source} · p. {source.page}
-            {score ? (
-              <span className="shrink-0 whitespace-nowrap opacity-70">
-                ({score})
-              </span>
-            ) : null}
-          </span>
-        );
-      })}
+    <div className="mt-3.5 border-t border-[#DAD7CE]/60 pt-2.5" aria-label="Sources">
+      <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-[#77756F]">
+        Citations
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {sources.map((source, index) => {
+          const score = formatScore(source.score);
+          return (
+            <button
+              key={`${source.source}-${source.page}-${index}`}
+              type="button"
+              onClick={() => onFocusCitation?.(source)}
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#DAD7CE] bg-[#F5F3ED] px-2 py-0.5 font-mono text-[11px] text-[#191919] transition-colors hover:border-[#526B62] hover:bg-[#EAE8E1]"
+              title={score ? `${source.source} · ${score}` : source.source}
+            >
+              <BookOpen className="h-3 w-3 text-[#526B62]" aria-hidden />
+              <span className="max-w-[150px] truncate">{source.source}</span>
+              <span className="text-[#526B62]">p.{source.page}</span>
+              {score ? (
+                <span className="shrink-0 whitespace-nowrap text-[#77756F]">
+                  · {score}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-function MessageBubble({ message }: { message: UiMessage }) {
+function MessageEntry({
+  message,
+  onFocusCitation,
+}: {
+  message: UiMessage;
+  onFocusCitation?: (source: SourceRef) => void;
+}) {
   const isUser = message.role === "user";
-  // Give Markdown tables a wider bubble so columns stay readable.
-  const hasTable =
-    !isUser && /^\s*\|.*\|\s*\n\s*\|[\s:|-]+\|/m.test(message.content);
+
+  if (isUser) {
+    return (
+      <div className="bg-[#F5F3ED]/60 px-4 py-3">
+        <p className="font-mono text-[10px] uppercase tracking-wider text-[#77756F]">
+          Question
+        </p>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-[#191919]">
+          {message.content}
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className={`flex gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
-      <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-          isUser
-            ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-            : "bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-400 text-white shadow-[0_0_16px_rgba(99,102,241,0.55)]"
-        }`}
-        aria-hidden
-      >
-        {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+    <div className="bg-[#FFFFFF] px-4 py-4">
+      <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[#526B62]">
+        Response
+      </p>
+      <div className={MARKDOWN}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={MARKDOWN_COMPONENTS}
+        >
+          {message.content}
+        </ReactMarkdown>
       </div>
-      <div
-        className={`${
-          hasTable
-            ? "max-w-[97%] sm:max-w-[95%]"
-            : "max-w-[92%] sm:max-w-[88%]"
-        } rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm ${
-          isUser
-            ? "rounded-tr-sm bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-            : "rounded-tl-sm border border-zinc-200/80 bg-white/90 text-zinc-800 shadow-[0_12px_38px_-16px_rgba(99,102,241,0.5)] backdrop-blur dark:border-white/10 dark:bg-zinc-900/85 dark:text-zinc-100"
-        }`}
-      >
-        {isUser ? (
-          <p className="whitespace-pre-wrap break-words">{message.content}</p>
-        ) : (
-          <div className={MARKDOWN}>
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              components={MARKDOWN_COMPONENTS}
-            >
-              {message.content}
-            </ReactMarkdown>
-          </div>
-        )}
-        {!isUser ? <SourceChips sources={message.sources} /> : null}
-      </div>
+      <SourceChips sources={message.sources} onFocusCitation={onFocusCitation} />
     </div>
   );
 }
 
 export function TypingIndicator() {
   return (
-    <div className="flex gap-3" aria-label="Assistant is thinking">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-400 text-white shadow-[0_0_16px_rgba(99,102,241,0.55)]">
-        <Bot className="h-4 w-4" aria-hidden />
-      </div>
-      <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-sm border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            className="h-2 w-2 animate-bounce rounded-full bg-zinc-400"
-            style={{ animationDelay: `${i * 150}ms` }}
-          />
-        ))}
+    <div className="bg-[#FFFFFF] px-4 py-4" aria-label="Assistant is thinking">
+      <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[#526B62]">
+        Response
+      </p>
+      <div className="flex items-center gap-2 text-xs text-[#77756F]">
+        <span className="inline-flex items-center gap-1">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#526B62]"
+              style={{ animationDelay: `${i * 180}ms` }}
+            />
+          ))}
+        </span>
+        <span>Searching indexed passages…</span>
       </div>
     </div>
   );
@@ -174,9 +176,11 @@ export function TypingIndicator() {
 export function MessageList({
   messages,
   isSending,
+  onFocusCitation,
 }: {
   messages: UiMessage[];
   isSending: boolean;
+  onFocusCitation?: (source: SourceRef) => void;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -185,10 +189,13 @@ export function MessageList({
   }, [messages, isSending]);
 
   return (
-    <div className="space-y-4">
+    <div>
       {messages.map((message) => (
         <Fragment key={message.id}>
-          <MessageBubble message={message} />
+          <MessageEntry
+            message={message}
+            onFocusCitation={onFocusCitation}
+          />
         </Fragment>
       ))}
       {isSending ? <TypingIndicator /> : null}

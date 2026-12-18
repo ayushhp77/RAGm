@@ -1,41 +1,65 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, Library, Menu, RefreshCw, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  FileSearch,
+  LayoutGrid,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  RefreshCw,
+  Upload,
+  X,
+} from "lucide-react";
 
 import { useWorkspace } from "@/hooks/use-workspace";
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { DocumentList } from "@/components/documents/document-list";
+import { PdfViewer } from "@/components/documents/pdf-viewer";
 import { UploadZone } from "@/components/documents/upload-zone";
 import { AppHeader } from "@/components/layout/app-header";
-import { ParticleBackground } from "@/components/layout/particle-background";
 
 function Banners({ workspace }: { workspace: ReturnType<typeof useWorkspace> }) {
   const { healthState, bannerError, setBannerError, refreshHealth } = workspace;
   const degraded =
     healthState.status === "online" && !healthState.health.gemini_configured;
 
+  if (
+    healthState.status !== "offline" &&
+    !degraded &&
+    !bannerError
+  ) {
+    return null;
+  }
+
   return (
     <div className="space-y-2">
       {healthState.status === "offline" ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#D8B4B4] bg-[#FBF5F5] px-4 py-2.5 text-xs text-[#6B2D28]"
         >
           <span className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-            The API is not reachable. Start it with{" "}
-            <code className="rounded bg-red-100 px-1 py-0.5 font-mono text-xs dark:bg-red-950">
-              uvicorn app.main:app --port 8000
-            </code>{" "}
-            in <code className="font-mono text-xs">services/api</code>.
+            <span>
+              The API is not reachable. Start it with{" "}
+              <code className="rounded bg-[#F2E6E4] px-1.5 py-0.5 font-mono text-[11px]">
+                uvicorn app.main:app --port 8000
+              </code>{" "}
+              in <code className="font-mono text-[11px]">services/api</code>.
+            </span>
           </span>
           <button
             type="button"
             onClick={() => void refreshHealth()}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-red-500"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border border-[#D8B4B4] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#6B2D28] transition-colors hover:bg-[#F2E6E4]"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+            <RefreshCw className="h-3 w-3" aria-hidden />
             Retry
           </button>
         </div>
@@ -44,17 +68,17 @@ function Banners({ workspace }: { workspace: ReturnType<typeof useWorkspace> }) 
       {degraded ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+          className="flex items-start gap-2 rounded-[8px] border border-[#DFCEAA] bg-[#FBF8EE] px-4 py-2.5 text-xs text-[#6A521D]"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             The API is running <strong>without a Gemini key</strong>, so uploads
             and questions return <strong>503</strong>. Set{" "}
-            <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs dark:bg-amber-950">
+            <code className="rounded bg-[#F3ECD8] px-1.5 py-0.5 font-mono text-[11px]">
               GEMINI_API_KEY
             </code>{" "}
-            in <code className="font-mono text-xs">services/api/.env</code> and
-            restart the API.
+            in <code className="font-mono text-[11px]">services/api/.env</code>{" "}
+            and restart the API.
           </span>
         </div>
       ) : null}
@@ -62,19 +86,19 @@ function Banners({ workspace }: { workspace: ReturnType<typeof useWorkspace> }) 
       {bannerError ? (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
+          className="flex items-start justify-between gap-3 rounded-[8px] border border-[#D8B4B4] bg-[#FBF5F5] px-4 py-2.5 text-xs text-[#6B2D28]"
         >
           <span className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            {bannerError}
+            <span>{bannerError}</span>
           </span>
           <button
             type="button"
             onClick={() => setBannerError(null)}
-            className="shrink-0 rounded-md p-1 transition hover:bg-red-100 dark:hover:bg-red-950"
+            className="shrink-0 rounded-[4px] p-0.5 transition-colors hover:bg-[#F2E6E4]"
             aria-label="Dismiss error"
           >
-            <X className="h-4 w-4" aria-hidden />
+            <X className="h-3.5 w-3.5" aria-hidden />
           </button>
         </div>
       ) : null}
@@ -82,113 +106,314 @@ function Banners({ workspace }: { workspace: ReturnType<typeof useWorkspace> }) 
   );
 }
 
+function LandingHome({
+  workspace,
+  onOpenWorkspace,
+}: {
+  workspace: ReturnType<typeof useWorkspace>;
+  onOpenWorkspace: () => void;
+}) {
+  const { documents } = workspace;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+      {/* Editorial Hero */}
+      <div className="max-w-2xl">
+        <p className="font-mono text-[11px] uppercase tracking-widest text-[#526B62]">
+          Research &amp; Synthesis Workspace
+        </p>
+        <h1 className="mt-3 text-3xl font-medium tracking-tight text-[#191919] sm:text-4xl">
+          Read, summarize, and interrogate your PDF documents.
+        </h1>
+        <p className="mt-3 text-base leading-relaxed text-[#77756F]">
+          Upload textbooks, papers, or technical reports. Seekwell indexes your
+          pages and answers questions strictly from your documents, with
+          verifiable page citations.
+        </p>
+      </div>
+
+      {/* Prominent Upload Zone */}
+      <div className="mt-8">
+        <UploadZone workspace={workspace} variant="hero" />
+      </div>
+
+      {/* Supported Functionality Strip */}
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-[8px] border border-[#DAD7CE] bg-[#FFFFFF] p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#191919]">
+            <Upload className="h-3.5 w-3.5 text-[#526B62]" aria-hidden />
+            Upload &amp; Index
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#77756F]">
+            PDFs are parsed by page, split into overlapping passages, and
+            indexed in a vector store for fast retrieval.
+          </p>
+        </div>
+        <div className="rounded-[8px] border border-[#DAD7CE] bg-[#FFFFFF] p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#191919]">
+            <FileSearch className="h-3.5 w-3.5 text-[#526B62]" aria-hidden />
+            Document Summaries
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#77756F]">
+            Generate structured overviews, key concepts, and structured tables
+            directly from your uploaded material.
+          </p>
+        </div>
+        <div className="rounded-[8px] border border-[#DAD7CE] bg-[#FFFFFF] p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#191919]">
+            <BookOpen className="h-3.5 w-3.5 text-[#526B62]" aria-hidden />
+            Page-Cited Q&amp;A
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#77756F]">
+            Every answer cites the exact source document and page number—or
+            explicitly states when evidence is absent.
+          </p>
+        </div>
+      </div>
+
+      {/* Recently Uploaded Documents */}
+      <section className="mt-10 border-t border-[#DAD7CE] pt-8">
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-medium text-[#191919]">
+              Document Library
+            </h2>
+            <p className="font-mono text-[11px] text-[#77756F]">
+              {documents.length}{" "}
+              {documents.length === 1 ? "document" : "documents"} indexed
+            </p>
+          </div>
+          {documents.length > 0 ? (
+            <button
+              type="button"
+              onClick={onOpenWorkspace}
+              className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#526B62] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#435951]"
+            >
+              Open workspace
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+
+        <DocumentList
+          workspace={workspace}
+          variant="grid"
+          onSelectDocument={() => onOpenWorkspace()}
+        />
+      </section>
+    </div>
+  );
+}
+
 export function Workspace() {
   const workspace = useWorkspace();
-  const { documents, healthState } = workspace;
-  const [libraryOpen, setLibraryOpen] = useState(true);
+  const { documents, documentsLoading, healthState, messages } = workspace;
+
+  const [viewMode, setViewMode] = useState<"home" | "workspace">("home");
+  const [hasAutoEntered, setHasAutoEntered] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [assistantOpen, setAssistantOpen] = useState(true);
+  const [mobileTab, setMobileTab] = useState<"library" | "document" | "assistant">(
+    "document",
+  );
+
+  // Automatically enter the three-panel workspace once documents are present on initial load or upload.
+  useEffect(() => {
+    if (!documentsLoading && documents.length > 0 && !hasAutoEntered) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time transition when library populates
+      setViewMode("workspace");
+      setHasAutoEntered(true);
+    }
+    if (!documentsLoading && documents.length === 0) {
+      setViewMode("home");
+      setHasAutoEntered(false);
+    }
+  }, [documents.length, documentsLoading, hasAutoEntered]);
+
   const totalChunks =
     healthState.status === "online"
       ? healthState.health.chunks
       : documents.reduce((sum, doc) => sum + doc.chunks, 0);
 
+  const showHome = viewMode === "home" || documents.length === 0;
+
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
-      {/* Animated neon ambience */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="seekwell-orb absolute -top-32 left-[8%] h-96 w-96 rounded-full bg-indigo-500/15 blur-3xl dark:bg-indigo-500/25" />
-        <div
-          className="seekwell-orb absolute top-[35%] -right-32 h-[28rem] w-[28rem] rounded-full bg-cyan-400/10 blur-3xl dark:bg-cyan-500/20"
-          style={{ animationDelay: "-6s" }}
-        />
-        <div
-          className="seekwell-orb absolute -bottom-40 left-[35%] h-80 w-80 rounded-full bg-fuchsia-500/10 blur-3xl dark:bg-fuchsia-500/15"
-          style={{ animationDelay: "-12s" }}
-        />
-      </div>
-      <ParticleBackground />
-      <AppHeader workspace={workspace} />
+    <div className="flex min-h-screen flex-col bg-[#F5F3ED] text-[#191919]">
+      <AppHeader
+        workspace={workspace}
+        viewMode={showHome ? "home" : "workspace"}
+        onChangeView={(mode) => setViewMode(mode)}
+      />
 
-      <main className="relative z-10 flex w-full flex-1 flex-col gap-3 px-2 py-3 sm:px-3">
-        <Banners workspace={workspace} />
+      {showHome ? (
+        <main className="flex-1">
+          <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-6">
+            <Banners workspace={workspace} />
+          </div>
+          <LandingHome
+            workspace={workspace}
+            onOpenWorkspace={() => setViewMode("workspace")}
+          />
+        </main>
+      ) : (
+        <main className="flex min-h-0 flex-1 flex-col gap-2.5 p-2.5 sm:p-3 lg:h-[calc(100vh-53px)] lg:overflow-hidden">
+          <Banners workspace={workspace} />
 
-        <div className="grid flex-1 gap-3 lg:min-h-0 lg:grid-cols-[340px_minmax(0,1fr)]">
-          {/* Library */}
-          <aside className="flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-            <section className="rounded-2xl border border-zinc-200/80 bg-white/75 p-3 shadow-[0_12px_44px_-16px_rgba(99,102,241,0.28)] backdrop-blur-xl dark:border-white/10 dark:bg-zinc-900/60">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="font-impact flex items-center gap-2 text-base tracking-wide">
-                  <Library className="h-4 w-4 text-indigo-600" aria-hidden />
-                  Document library
-                </h2>
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setLibraryOpen((open) => !open)}
-                    aria-expanded={libraryOpen}
-                    aria-controls="document-library-body"
-                    aria-label={
-                      libraryOpen
-                        ? "Collapse upload section"
-                        : "Expand upload section"
-                    }
-                    title={
-                      libraryOpen
-                        ? "Collapse upload section"
-                        : "Expand upload section"
-                    }
-                    className="rounded-lg border border-zinc-200/80 bg-white/70 p-1.5 text-zinc-500 backdrop-blur transition hover:border-indigo-300 hover:text-indigo-600 hover:shadow-[0_0_16px_rgba(99,102,241,0.35)] dark:border-white/10 dark:bg-zinc-900/60 dark:text-zinc-400 dark:hover:border-indigo-500/60 dark:hover:text-indigo-300"
-                  >
-                    <Menu className="h-4 w-4" aria-hidden />
-                  </button>
-                  <span className="text-[11px] leading-none text-zinc-400 dark:text-zinc-500">
-                    {documents.length}{" "}
-                    {documents.length === 1 ? "document" : "documents"} ·{" "}
-                    {totalChunks} chunks
-                  </span>
-                </div>
-              </div>
-              <div
-                id="document-library-body"
-                aria-hidden={!libraryOpen}
-                className={`grid transition-all duration-500 ease-in-out ${
-                  libraryOpen
-                    ? "mt-3 grid-rows-[1fr] opacity-100"
-                    : "mt-0 grid-rows-[0fr] opacity-0 invisible"
+          {/* Mobile / Tablet Panel Switcher */}
+          <div className="flex items-center justify-between gap-2 lg:hidden">
+            <div
+              role="tablist"
+              aria-label="Workspace panels"
+              className="grid w-full grid-cols-3 rounded-[8px] border border-[#DAD7CE] bg-[#EAE8E1] p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === "library"}
+                onClick={() => setMobileTab("library")}
+                className={`flex items-center justify-center gap-1.5 rounded-[6px] py-1.5 text-xs font-medium transition-colors ${
+                  mobileTab === "library"
+                    ? "bg-[#FFFFFF] text-[#191919] shadow-[0_1px_2px_rgba(25,25,25,0.06)]"
+                    : "text-[#77756F]"
                 }`}
               >
-                <div className="min-h-0 overflow-hidden">
-                  <UploadZone workspace={workspace} />
-                  <div className="mt-4">
-                    <DocumentList workspace={workspace} />
-                  </div>
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+                Library ({documents.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === "document"}
+                onClick={() => setMobileTab("document")}
+                className={`flex items-center justify-center gap-1.5 rounded-[6px] py-1.5 text-xs font-medium transition-colors ${
+                  mobileTab === "document"
+                    ? "bg-[#FFFFFF] text-[#191919] shadow-[0_1px_2px_rgba(25,25,25,0.06)]"
+                    : "text-[#77756F]"
+                }`}
+              >
+                <FileSearch className="h-3.5 w-3.5" aria-hidden />
+                Document
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mobileTab === "assistant"}
+                onClick={() => setMobileTab("assistant")}
+                className={`flex items-center justify-center gap-1.5 rounded-[6px] py-1.5 text-xs font-medium transition-colors ${
+                  mobileTab === "assistant"
+                    ? "bg-[#FFFFFF] text-[#191919] shadow-[0_1px_2px_rgba(25,25,25,0.06)]"
+                    : "text-[#77756F]"
+                }`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden />
+                Assistant{messages.length > 0 ? ` (${messages.length})` : ""}
+              </button>
+            </div>
+          </div>
+
+          {/* Three-Panel Desktop Workspace / Tabbed Mobile Workspace */}
+          <div className="flex min-h-0 flex-1 gap-2.5">
+            {/* Left Sidebar — Document Navigation */}
+            <aside
+              aria-label="Document navigation"
+              className={`${
+                mobileTab === "library" ? "flex w-full" : "hidden"
+              } lg:flex lg:flex-col lg:transition-all lg:duration-200 ${
+                sidebarOpen ? "lg:w-[260px] lg:shrink-0" : "lg:hidden"
+              }`}
+            >
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[#DAD7CE] bg-[#FFFFFF]">
+                <div className="flex items-center justify-between border-b border-[#DAD7CE] px-3.5 py-2.5">
+                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#77756F]">
+                    Documents
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("home")}
+                    className="inline-flex items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium text-[#526B62] transition-colors hover:bg-[#EAE8E1]"
+                  >
+                    <LayoutGrid className="h-3 w-3" aria-hidden />
+                    Overview
+                  </button>
+                </div>
+
+                <div className="border-b border-[#DAD7CE]/70 p-2.5">
+                  <UploadZone workspace={workspace} variant="compact" />
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+                  <DocumentList
+                    workspace={workspace}
+                    variant="sidebar"
+                    onSelectDocument={() => setMobileTab("document")}
+                  />
+                </div>
+
+                <div className="border-t border-[#DAD7CE] bg-[#F5F3ED]/60 px-3.5 py-2 font-mono text-[11px] text-[#77756F]">
+                  {documents.length}{" "}
+                  {documents.length === 1 ? "doc" : "docs"} · {totalChunks}{" "}
+                  chunks
                 </div>
               </div>
-            </section>
+            </aside>
 
-            <section className="hidden rounded-2xl border border-zinc-200/80 bg-white/60 p-3 text-xs leading-relaxed text-zinc-500 backdrop-blur-xl lg:block dark:border-white/10 dark:bg-zinc-900/50 dark:text-zinc-400">
-              <p className="font-impact text-sm tracking-wide text-zinc-700 dark:text-zinc-200">
-                How retrieval works
-              </p>
-              <p className="mt-1">
-                PDFs are split into overlapping chunks, embedded into vectors
-                and searched with FAISS. The most relevant chunks are given to
-                Gemini as the only allowed context — if your answer
-                isn&apos;t in them, Seekwell says so instead of guessing.
-              </p>
-            </section>
-          </aside>
+            {/* Center Panel — PDF Viewer */}
+            <div
+              className={`${
+                mobileTab === "document" ? "flex" : "hidden"
+              } min-h-0 min-w-0 flex-1 flex-col gap-1.5 lg:flex`}
+            >
+              {/* Subtle Desktop Panel Controls */}
+              <div className="hidden items-center justify-between px-0.5 lg:flex">
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen((open) => !open)}
+                  className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#DAD7CE] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#77756F] transition-colors hover:border-[#526B62] hover:text-[#191919]"
+                  title={sidebarOpen ? "Hide document list" : "Show document list"}
+                >
+                  {sidebarOpen ? (
+                    <PanelLeftClose className="h-3.5 w-3.5" aria-hidden />
+                  ) : (
+                    <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden />
+                  )}
+                  <span>{sidebarOpen ? "Hide library" : "Library"}</span>
+                </button>
 
-          {/* Chat */}
-          <div className="flex min-h-[540px] flex-col lg:min-h-0">
-            <ChatPanel workspace={workspace} />
+                <button
+                  type="button"
+                  onClick={() => setAssistantOpen((open) => !open)}
+                  className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#DAD7CE] bg-[#FFFFFF] px-2 py-1 text-[11px] font-medium text-[#77756F] transition-colors hover:border-[#526B62] hover:text-[#191919]"
+                  title={
+                    assistantOpen ? "Hide Document Assistant" : "Show Document Assistant"
+                  }
+                >
+                  <span>
+                    {assistantOpen ? "Hide assistant" : "Document Assistant"}
+                  </span>
+                  {assistantOpen ? (
+                    <PanelRightClose className="h-3.5 w-3.5" aria-hidden />
+                  ) : (
+                    <PanelRightOpen className="h-3.5 w-3.5" aria-hidden />
+                  )}
+                </button>
+              </div>
+
+              <PdfViewer workspace={workspace} />
+            </div>
+
+            {/* Right Panel — Document Assistant */}
+            <div
+              className={`${
+                mobileTab === "assistant" ? "flex w-full" : "hidden"
+              } min-h-[520px] flex-col lg:flex lg:min-h-0 ${
+                assistantOpen ? "lg:w-[390px] lg:shrink-0 xl:w-[420px]" : "lg:hidden"
+              }`}
+            >
+              <ChatPanel workspace={workspace} />
+            </div>
           </div>
-        </div>
-
-        <footer className="py-1 text-center text-[11px] text-zinc-400 dark:text-zinc-600">
-          Seekwell · Next.js + FastAPI RAG · Answers are grounded in your
-          uploaded PDFs only.
-        </footer>
-      </main>
+        </main>
+      )}
     </div>
   );
 }

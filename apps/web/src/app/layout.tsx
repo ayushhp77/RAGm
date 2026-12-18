@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Seekwell — Chat with your study documents",
+  title: "Seekwell — Editorial Document Intelligence",
   description:
-    "Upload PDFs and ask questions. Seekwell retrieves the relevant pages with RAG and answers with citations.",
+    "Upload PDFs, inspect documents, and ask grounded questions with page-level citations.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -25,7 +25,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col font-sans">{children}</body>
+      <body className="flex min-h-full flex-col bg-[#F5F3ED] font-sans text-[#191919]">
+        {children}
+      </body>
     </html>
   );
 }
