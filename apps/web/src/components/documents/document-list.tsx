@@ -19,6 +19,7 @@ function DocumentRow({
 }) {
   const isDeleting = workspace.deletingId === document.id;
   const hasLocalPreview = Boolean(workspace.localPdfUrls[document.id]);
+  const msgCount = (workspace.messagesByDoc[document.id] ?? []).length;
 
   return (
     <li
@@ -67,6 +68,12 @@ function DocumentRow({
               </span>
               <span aria-hidden>·</span>
               <span>{formatBytes(document.size_bytes)}</span>
+              {msgCount > 0 ? (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="text-[#526B62]">{msgCount} msgs</span>
+                </>
+              ) : null}
               {hasLocalPreview ? (
                 <>
                   <span aria-hidden>·</span>

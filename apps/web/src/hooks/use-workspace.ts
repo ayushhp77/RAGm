@@ -2,17 +2,16 @@
 
 /**
  * All workspace state lives here so the components stay presentational:
- * API health, document library, uploads (queued, with progress), chat
- * per session, and localStorage persistence of the conversation.
+ * API health, document library, uploads (queued, with progress), per-document
+ * agent sessions, and localStorage persistence of each file's conversation.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, api } from "@/lib/api";
 import type { DocumentOut, HealthOut, SourceRef, UiMessage } from "@/lib/types";
 
-const SESSION_KEY = "seekwell.sessionId";
-const MESSAGES_KEY = "seekwell.messages";
+const MESSAGES_BY_DOC_KEY = "seekwell.messagesByDoc";
 
 type HealthState =
   | { status: "loading"; health: null }
@@ -24,11 +23,11 @@ interface UploadState {
   progress: number; // 0–100
 }
 
-function newSessionId(): string {
+function newMessageId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
   }
-  return `session-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -42,9 +41,9 @@ export function useWorkspace() {
   });
   const [documents, setDocuments] = useState<DocumentOut[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState(true);
-  const [messages, setMessages] = useState<UiMessage[]>([]);
-  const [sessionId, setSessionId] = useState<string>("");
-  const [isSending, setIsSending] = useState(false);
+  const [messagesByDoc, setMessagesByDoc] = useState<Record<string, UiMessage[]>>({});
+  const [sendingByDoc, setSendingByDoc] = useState<Record<string, boolean>>({});
+  const [sessionLoadingDocId, setSessionLoadingDocId] = useState<string | null>(null);
   const [uploadState, setUploadState] = useState<UploadState | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
@@ -54,42 +53,34 @@ export function useWorkspace() {
   const uploadQueueRef = useRef<File[]>([]);
   const uploadingRef = useRef(false);
   const localPdfUrlsRef = useRef<Record<string, string>>({});
+  const hydratedSessionsRef = useRef<Set<string>>(new Set());
 
-  // -- restore session + messages ---------------------------------------
+  // -- restore per-document messages from localStorage -------------------
   useEffect(() => {
-    let storedSession: string | null = null;
     try {
-      storedSession = window.localStorage.getItem(SESSION_KEY);
-      const storedMessages = window.localStorage.getItem(MESSAGES_KEY);
-      if (storedMessages) {
-        const parsed: unknown = JSON.parse(storedMessages);
-        // Restoring browser-owned storage after mount is the hydration-safe
-        // pattern (reading it during render would mismatch SSR output).
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional post-mount restore from localStorage
-        if (Array.isArray(parsed)) setMessages(parsed as UiMessage[]);
+      const stored = window.localStorage.getItem(MESSAGES_BY_DOC_KEY);
+      if (stored) {
+        const parsed: unknown = JSON.parse(stored);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional post-mount restore from localStorage
+          setMessagesByDoc(parsed as Record<string, UiMessage[]>);
+        }
       }
     } catch {
-      // Corrupt/unavailable storage: start a fresh session.
+      // Corrupt/unavailable storage: start with empty sessions.
     }
-    setSessionId(storedSession ?? newSessionId());
   }, []);
 
   useEffect(() => {
-    if (!sessionId) return;
     try {
-      window.localStorage.setItem(SESSION_KEY, sessionId);
+      window.localStorage.setItem(
+        MESSAGES_BY_DOC_KEY,
+        JSON.stringify(messagesByDoc),
+      );
     } catch {
       // Storage full/blocked: chat still works in-memory.
     }
-  }, [sessionId]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(messages));
-    } catch {
-      // ignore
-    }
-  }, [messages]);
+  }, [messagesByDoc]);
 
   // -- health + documents -------------------------------------------------
   const refreshHealth = useCallback(async () => {
@@ -114,8 +105,6 @@ export function useWorkspace() {
   }, []);
 
   const refreshDocuments = useCallback(async () => {
-    // documentsLoading starts as `true`, so no synchronous setState is
-    // needed before the fetch on mount.
     try {
       const list = await api.listDocuments();
       setDocuments(list);
@@ -131,17 +120,73 @@ export function useWorkspace() {
   }, []);
 
   useEffect(() => {
-    // Initial load + 30s health poll. `refreshHealth`/`refreshDocuments` only
-    // call setState after `await`, so nothing runs synchronously here — but the
-    // lint rule's interprocedural heuristic still flags direct calls in an
-    // effect body (it prefers Server Components for initial data; this panel
-    // must poll a browser-reachable API, so the client fetch is intentional).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshHealth();
     void refreshDocuments();
     const id = setInterval(() => void refreshHealth(), 30_000);
     return () => clearInterval(id);
   }, [refreshHealth, refreshDocuments]);
+
+  // Hydrate the active document's persisted session from the backend if not yet loaded locally.
+  useEffect(() => {
+    if (!activeDocumentId) return;
+    if (hydratedSessionsRef.current.has(activeDocumentId)) return;
+    const localExisting = messagesByDoc[activeDocumentId];
+    if (localExisting && localExisting.length > 0) {
+      hydratedSessionsRef.current.add(activeDocumentId);
+      return;
+    }
+
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSessionLoadingDocId(activeDocumentId);
+    void api
+      .getDocumentSession(activeDocumentId)
+      .then((session) => {
+        if (cancelled) return;
+        hydratedSessionsRef.current.add(activeDocumentId);
+        if (session.messages.length > 0) {
+          setMessagesByDoc((prev) => {
+            if ((prev[activeDocumentId] ?? []).length > 0) return prev;
+            return {
+              ...prev,
+              [activeDocumentId]: session.messages.map((m, idx) => ({
+                id: `${session.session_id}-${idx}`,
+                role: m.role,
+                content: m.content,
+                createdAt: new Date().toISOString(),
+              })),
+            };
+          });
+        }
+      })
+      .catch(() => {
+        // Non-fatal: session may not exist on older servers or offline state.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSessionLoadingDocId((cur) => (cur === activeDocumentId ? null : cur));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDocumentId, messagesByDoc]);
+
+  const activeDocument = useMemo(
+    () => documents.find((d) => d.id === activeDocumentId) ?? documents[0] ?? null,
+    [documents, activeDocumentId],
+  );
+
+  const messages = useMemo(
+    () => (activeDocument ? (messagesByDoc[activeDocument.id] ?? []) : []),
+    [activeDocument, messagesByDoc],
+  );
+
+  const isSending = activeDocument ? Boolean(sendingByDoc[activeDocument.id]) : false;
+  const sessionLoading =
+    activeDocument !== null && sessionLoadingDocId === activeDocument.id;
 
   // -- uploads (sequential queue with progress) ---------------------------
   const processQueue = useCallback(async () => {
@@ -155,13 +200,20 @@ export function useWorkspace() {
           const result = await api.uploadDocument(file, (progress) =>
             setUploadState({ filename: file.name, progress }),
           );
+          const doc = result.document;
           const objectUrl = URL.createObjectURL(file);
           setLocalPdfUrls((prev) => ({
             ...prev,
-            [result.document.id]: objectUrl,
+            [doc.id]: objectUrl,
           }));
-          setDocuments((prev) => [result.document, ...prev]);
-          setActiveDocumentId(result.document.id);
+          setDocuments((prev) =>
+            prev.some((d) => d.id === doc.id) ? prev : [doc, ...prev],
+          );
+          setMessagesByDoc((prev) =>
+            doc.id in prev ? prev : { ...prev, [doc.id]: [] },
+          );
+          hydratedSessionsRef.current.add(doc.id);
+          setActiveDocumentId(doc.id);
           setViewerPage(1);
           setBannerError(null);
         } catch (error) {
@@ -205,6 +257,17 @@ export function useWorkspace() {
           delete next[document.id];
           return next;
         });
+        setMessagesByDoc((prev) => {
+          const next = { ...prev };
+          delete next[document.id];
+          return next;
+        });
+        setSendingByDoc((prev) => {
+          const next = { ...prev };
+          delete next[document.id];
+          return next;
+        });
+        hydratedSessionsRef.current.delete(document.id);
         setDocuments((prev) => {
           const remaining = prev.filter((d) => d.id !== document.id);
           setActiveDocumentId((current) => {
@@ -225,55 +288,84 @@ export function useWorkspace() {
     [refreshHealth],
   );
 
-  // -- chat ---------------------------------------------------------------
+  // -- per-document chat --------------------------------------------------
   const sendMessage = useCallback(
     async (rawQuestion: string) => {
       const question = rawQuestion.trim();
-      if (!question || isSending) return;
+      const targetDoc = activeDocument;
+      if (!question || !targetDoc || sendingByDoc[targetDoc.id]) return;
 
+      const docId = targetDoc.id;
       const userMessage: UiMessage = {
-        id: newSessionId(),
+        id: newMessageId(),
         role: "user",
         content: question,
         createdAt: new Date().toISOString(),
       };
-      setMessages((prev) => [...prev, userMessage]);
-      setIsSending(true);
+      setMessagesByDoc((prev) => ({
+        ...prev,
+        [docId]: [...(prev[docId] ?? []), userMessage],
+      }));
+      setSendingByDoc((prev) => ({ ...prev, [docId]: true }));
       setBannerError(null);
 
       try {
         const response = await api.askQuestion({
           question,
-          session_id: sessionId || undefined,
+          session_id: targetDoc.session_id,
+          document_id: docId,
         });
-        if (response.session_id) setSessionId(response.session_id);
-        setMessages((prev) => [
+        if (response.session_id && response.session_id !== targetDoc.session_id) {
+          setDocuments((prev) =>
+            prev.map((d) =>
+              d.id === docId ? { ...d, session_id: response.session_id } : d,
+            ),
+          );
+        }
+        setMessagesByDoc((prev) => ({
           ...prev,
-          {
-            id: newSessionId(),
-            role: "assistant",
-            content: response.answer,
-            sources: response.sources,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
+          [docId]: [
+            ...(prev[docId] ?? []),
+            {
+              id: newMessageId(),
+              role: "assistant",
+              content: response.answer,
+              sources: response.sources,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }));
       } catch (error) {
         setBannerError(errorMessage(error, "The assistant could not answer."));
-        setMessages((prev) =>
-          prev.filter((m) => m.id !== userMessage.id),
-        );
+        setMessagesByDoc((prev) => ({
+          ...prev,
+          [docId]: (prev[docId] ?? []).filter((m) => m.id !== userMessage.id),
+        }));
       } finally {
-        setIsSending(false);
+        setSendingByDoc((prev) => ({ ...prev, [docId]: false }));
       }
     },
-    [isSending, sessionId],
+    [activeDocument, sendingByDoc],
   );
 
-  const startNewChat = useCallback(() => {
-    setMessages([]);
-    setSessionId(newSessionId());
+  const startNewChat = useCallback(async () => {
+    const targetDoc = activeDocument;
+    if (!targetDoc || sendingByDoc[targetDoc.id]) return;
+
+    const docId = targetDoc.id;
+    setMessagesByDoc((prev) => ({ ...prev, [docId]: [] }));
     setBannerError(null);
-  }, []);
+    try {
+      const reset = await api.resetDocumentSession(docId);
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === docId ? { ...d, session_id: reset.session_id } : d,
+        ),
+      );
+    } catch {
+      // Even if offline, the local history for this file is cleared without affecting others.
+    }
+  }, [activeDocument, sendingByDoc]);
 
   const selectDocument = useCallback((documentId: string, page = 1) => {
     setActiveDocumentId(documentId);
@@ -316,8 +408,11 @@ export function useWorkspace() {
     healthState,
     documents,
     documentsLoading,
+    activeDocument,
     messages,
+    messagesByDoc,
     isSending,
+    sessionLoading,
     uploadState,
     deletingId,
     bannerError,

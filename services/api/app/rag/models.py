@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import uuid
 
 
 def utcnow() -> datetime:
@@ -45,6 +46,7 @@ class DocumentRecord:
     pages: int
     chunks: int
     uploaded_at: datetime = field(default_factory=utcnow)
+    session_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def to_meta(self) -> dict:
         return {
@@ -55,6 +57,7 @@ class DocumentRecord:
             "pages": self.pages,
             "chunks": self.chunks,
             "uploaded_at": self.uploaded_at.isoformat(),
+            "session_id": self.session_id,
         }
 
     @classmethod
@@ -67,4 +70,5 @@ class DocumentRecord:
             pages=int(meta["pages"]),
             chunks=int(meta["chunks"]),
             uploaded_at=datetime.fromisoformat(meta["uploaded_at"]),
+            session_id=meta.get("session_id") or uuid.uuid4().hex,
         )

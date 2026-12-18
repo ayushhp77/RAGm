@@ -16,6 +16,7 @@ class ChatMessage(BaseModel):
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     session_id: str | None = Field(default=None, max_length=64)
+    document_id: str | None = Field(default=None, max_length=64)
     top_k: int = Field(default=4, ge=1, le=10)
 
     @field_validator("question")
@@ -49,6 +50,13 @@ class DocumentOut(BaseModel):
     chunks: int
     size_bytes: int
     uploaded_at: datetime
+    session_id: str
+
+
+class DocumentSessionOut(BaseModel):
+    document_id: str
+    session_id: str
+    messages: list[ChatMessage] = []
 
 
 class UploadResponse(BaseModel):

@@ -10,6 +10,7 @@ import type {
   AskRequest,
   AskResponse,
   DocumentOut,
+  DocumentSessionOut,
   HealthOut,
   UploadResponse,
 } from "./types";
@@ -103,6 +104,19 @@ export const api = {
     return requestJson<void>(`/api/v1/documents/${encodeURIComponent(documentId)}`, {
       method: "DELETE",
     });
+  },
+
+  getDocumentSession(documentId: string): Promise<DocumentSessionOut> {
+    return requestJson<DocumentSessionOut>(
+      `/api/v1/documents/${encodeURIComponent(documentId)}/session`,
+    );
+  },
+
+  resetDocumentSession(documentId: string): Promise<DocumentSessionOut> {
+    return requestJson<DocumentSessionOut>(
+      `/api/v1/documents/${encodeURIComponent(documentId)}/session/reset`,
+      { method: "POST" },
+    );
   },
 
   askQuestion(payload: AskRequest): Promise<AskResponse> {

@@ -1,20 +1,32 @@
 "use client";
 
-import { BookOpen, Plus, Sparkles } from "lucide-react";
+import { BookOpen, Loader2, Plus, Sparkles } from "lucide-react";
 
 import type { Workspace } from "@/hooks/use-workspace";
 import { Composer } from "./composer";
 import { HighlightLegend, MessageList } from "./message-list";
 
 const SUGGESTIONS = [
-  "Summarize the key ideas in my documents",
+  "Summarize the key ideas in this document",
   "What are the most important concepts to revise?",
   "Explain the hardest idea in simple words",
   "List topics I should focus on for exams",
 ];
 
 function EmptyState({ workspace }: { workspace: Workspace }) {
+  const { activeDocument, sessionLoading } = workspace;
   const hasDocuments = workspace.documents.length > 0;
+
+  if (sessionLoading) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center px-5 py-8 text-center">
+        <Loader2 className="h-5 w-5 animate-spin text-[#526B62]" aria-hidden />
+        <p className="mt-3 text-xs text-[#77756F]">
+          Loading agent session for {activeDocument?.filename ?? "document"}…
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col justify-center px-5 py-8">
@@ -28,13 +40,15 @@ function EmptyState({ workspace }: { workspace: Workspace }) {
         </div>
 
         <h3 className="mt-4 text-base font-medium tracking-tight text-[#191919]">
-          {hasDocuments
-            ? "Interrogate your documents"
-            : "Upload a PDF to begin"}
+          {activeDocument
+            ? `Ask about ${activeDocument.filename}`
+            : hasDocuments
+              ? "Interrogate your document"
+              : "Upload a PDF to begin"}
         </h3>
         <p className="mt-1.5 text-sm leading-relaxed text-[#77756F]">
-          {hasDocuments
-            ? "Responses are grounded strictly in your indexed PDFs and include page-level citations."
+          {activeDocument
+            ? "This dedicated agent session is isolated to the selected document and cites its exact source pages."
             : "Add a document from the library panel to ask questions and receive page-cited answers."}
         </p>
 
@@ -69,7 +83,7 @@ function EmptyState({ workspace }: { workspace: Workspace }) {
 }
 
 export function ChatPanel({ workspace }: { workspace: Workspace }) {
-  const { messages, isSending, startNewChat, focusCitation } = workspace;
+  const { activeDocument, messages, isSending, startNewChat, focusCitation } = workspace;
   const hasDocuments = workspace.documents.length > 0;
 
   return (
@@ -77,23 +91,34 @@ export function ChatPanel({ workspace }: { workspace: Workspace }) {
       aria-label="Document Assistant"
       className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[#DAD7CE] bg-[#FFFFFF]"
     >
-      <div className="flex items-center justify-between border-b border-[#DAD7CE] bg-[#FFFFFF] px-4 py-2.5">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-medium tracking-tight text-[#191919]">
-            Document Assistant
-          </h2>
-          {messages.length > 0 ? (
-            <span className="font-mono text-[11px] text-[#77756F]">
-              {messages.length}{" "}
-              {messages.length === 1 ? "entry" : "entries"}
-            </span>
+      <div className="flex items-center justify-between gap-2 border-b border-[#DAD7CE] bg-[#FFFFFF] px-4 py-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-medium tracking-tight text-[#191919]">
+              Document Assistant
+            </h2>
+            {messages.length > 0 ? (
+              <span className="font-mono text-[11px] text-[#77756F]">
+                {messages.length}{" "}
+                {messages.length === 1 ? "entry" : "entries"}
+              </span>
+            ) : null}
+          </div>
+          {activeDocument ? (
+            <p
+              className="mt-0.5 truncate font-mono text-[11px] text-[#526B62]"
+              title={`Active session ${activeDocument.session_id} for ${activeDocument.filename}`}
+            >
+              {activeDocument.filename} · session {activeDocument.session_id.slice(0, 6)}
+            </p>
           ) : null}
         </div>
         <button
           type="button"
-          onClick={startNewChat}
-          disabled={isSending}
-          className="inline-flex items-center gap-1 rounded-[6px] border border-[#DAD7CE] bg-[#F5F3ED] px-2.5 py-1 text-xs font-medium text-[#191919] transition-colors hover:border-[#526B62] hover:bg-[#EAE8E1] disabled:opacity-50"
+          onClick={() => void startNewChat()}
+          disabled={isSending || !activeDocument}
+          className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-[#DAD7CE] bg-[#F5F3ED] px-2.5 py-1 text-xs font-medium text-[#191919] transition-colors hover:border-[#526B62] hover:bg-[#EAE8E1] disabled:opacity-50"
+          title="Reset conversation for this document only"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden />
           New session

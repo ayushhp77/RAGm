@@ -17,7 +17,14 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from app.api.deps import get_rag_service, get_settings
 from app.core.config import Settings
 from app.rag.service import RagService
-from app.schemas import AskRequest, AskResponse, DocumentOut, HealthOut, UploadResponse
+from app.schemas import (
+    AskRequest,
+    AskResponse,
+    DocumentOut,
+    DocumentSessionOut,
+    HealthOut,
+    UploadResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +80,36 @@ def delete_document(
 ) -> None:
     if not service.delete_document(document_id):
         raise HTTPException(status_code=404, detail="Document not found.")
+
+
+@router.get(
+    "/documents/{document_id}/session",
+    response_model=DocumentSessionOut,
+    tags=["documents"],
+)
+def get_document_session(
+    document_id: str,
+    service: RagService = Depends(get_rag_service),
+) -> DocumentSessionOut:
+    session = service.get_document_session(document_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return session
+
+
+@router.post(
+    "/documents/{document_id}/session/reset",
+    response_model=DocumentSessionOut,
+    tags=["documents"],
+)
+def reset_document_session(
+    document_id: str,
+    service: RagService = Depends(get_rag_service),
+) -> DocumentSessionOut:
+    session = service.reset_document_session(document_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return session
 
 
 async def _ingest_upload(
@@ -133,6 +170,7 @@ async def _ingest_upload(
                 chunks=document.chunks,
                 size_bytes=document.size_bytes,
                 uploaded_at=document.uploaded_at,
+                session_id=document.session_id,
             ),
             chunks_added=document.chunks,
         )
@@ -156,7 +194,12 @@ def ask(
     service: RagService = Depends(get_rag_service),
 ) -> AskResponse:
     try:
-        return service.ask(payload.question, payload.session_id, payload.top_k)
+        return service.ask(
+            payload.question,
+            payload.session_id,
+            payload.top_k,
+            document_id=payload.document_id,
+        )
     except RuntimeError as exc:  # Gemini not configured
         raise _service_unavailable(exc) from exc
 

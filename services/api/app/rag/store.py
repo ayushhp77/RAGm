@@ -118,6 +118,26 @@ class VectorStore:
             docs = list(self._documents.values())
         return sorted(docs, key=lambda d: d.uploaded_at)
 
+    def get_document(self, document_id: str) -> DocumentRecord | None:
+        with self._lock:
+            return self._documents.get(document_id)
+
+    def get_document_by_session(self, session_id: str) -> DocumentRecord | None:
+        with self._lock:
+            for doc in self._documents.values():
+                if doc.session_id == session_id:
+                    return doc
+            return None
+
+    def set_document_session(self, document_id: str, session_id: str) -> DocumentRecord | None:
+        with self._lock:
+            doc = self._documents.get(document_id)
+            if doc is None:
+                return None
+            doc.session_id = session_id
+            self._save_locked()
+            return doc
+
     def add_document(
         self,
         document: DocumentRecord,
@@ -165,12 +185,36 @@ class VectorStore:
             self._save_locked()
             return document
 
-    def search(self, query_embedding: np.ndarray, top_k: int) -> list[ScoredChunk]:
+    def search(
+        self,
+        query_embedding: np.ndarray,
+        top_k: int,
+        document_id: str | None = None,
+    ) -> list[ScoredChunk]:
         with self._lock:
             if self._index is None or not self._chunks:
                 return []
             query = np.array(query_embedding, dtype="float32", copy=True).reshape(1, -1)
             faiss.normalize_L2(query)
+
+            if document_id is not None:
+                matching_indices = [
+                    i for i, c in enumerate(self._chunks) if c.document_id == document_id
+                ]
+                if not matching_indices or self._embeddings is None:
+                    return []
+                doc_embeddings = self._embeddings[matching_indices]
+                scores = (doc_embeddings @ query[0]).astype(float)
+                k = min(top_k, len(matching_indices))
+                top_local = np.argsort(-scores)[:k]
+                return [
+                    ScoredChunk(
+                        chunk=self._chunks[matching_indices[int(local_idx)]],
+                        score=float(scores[int(local_idx)]),
+                    )
+                    for local_idx in top_local
+                ]
+
             scores, indices = self._index.search(query, min(top_k, len(self._chunks)))
             results: list[ScoredChunk] = []
             for score, idx in zip(scores[0], indices[0]):

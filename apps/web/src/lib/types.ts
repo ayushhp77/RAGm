@@ -10,6 +10,7 @@ export interface SourceRef {
 export interface AskRequest {
   question: string;
   session_id?: string;
+  document_id?: string;
   top_k?: number;
 }
 
@@ -26,6 +27,18 @@ export interface DocumentOut {
   chunks: number;
   size_bytes: number;
   uploaded_at: string;
+  session_id: string;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface DocumentSessionOut {
+  document_id: string;
+  session_id: string;
+  messages: ChatMessage[];
 }
 
 export interface UploadResponse {

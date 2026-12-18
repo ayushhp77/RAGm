@@ -7,6 +7,7 @@ service object holding per-session conversation state.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import uuid
@@ -19,7 +20,13 @@ from app.rag.generator import AnswerGenerator
 from app.rag.models import DocumentRecord
 from app.rag.prompts import NOT_FOUND_MESSAGE, build_prompt
 from app.rag.store import VectorStore
-from app.schemas import AskResponse, ChatMessage, DocumentOut, SourceRef
+from app.schemas import (
+    AskResponse,
+    ChatMessage,
+    DocumentOut,
+    DocumentSessionOut,
+    SourceRef,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +47,39 @@ class RagService:
         self._sessions_lock = threading.Lock()
 
     def load(self) -> None:
-        """Restore any persisted index from disk (called once at startup)."""
+        """Restore any persisted index and session histories from disk."""
         self._store.load()
+        self._load_sessions()
+
+    @property
+    def _sessions_path(self) -> Path:
+        return self._settings.index_dir / "sessions.json"
+
+    def _load_sessions(self) -> None:
+        with self._sessions_lock:
+            if not self._sessions_path.exists():
+                return
+            try:
+                raw = json.loads(self._sessions_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    self._sessions = {
+                        sid: [ChatMessage(**m) for m in msgs]
+                        for sid, msgs in raw.items()
+                        if isinstance(msgs, list)
+                    }
+            except Exception:
+                logger.exception("Failed to load persisted sessions; starting empty.")
+                self._sessions = {}
+
+    def _save_sessions_locked(self) -> None:
+        self._settings.index_dir.mkdir(parents=True, exist_ok=True)
+        payload = {
+            sid: [m.model_dump() for m in msgs]
+            for sid, msgs in self._sessions.items()
+        }
+        tmp = self._sessions_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        tmp.replace(self._sessions_path)
 
     # -- documents -------------------------------------------------------
 
@@ -64,6 +102,7 @@ class RagService:
             [c.text for c in chunks], task_type="retrieval_document"
         )
 
+        session_id = uuid.uuid4().hex
         document = DocumentRecord(
             id=document_id,
             filename=filename,
@@ -71,9 +110,19 @@ class RagService:
             size_bytes=size_bytes,
             pages=len(pages),
             chunks=len(chunks),
+            session_id=session_id,
         )
         self._store.add_document(document, chunks, embeddings)
-        logger.info("Indexed %s: %d pages, %d chunks.", filename, len(pages), len(chunks))
+        with self._sessions_lock:
+            self._sessions.setdefault(session_id, [])
+            self._save_sessions_locked()
+        logger.info(
+            "Indexed %s: %d pages, %d chunks (session=%s).",
+            filename,
+            len(pages),
+            len(chunks),
+            session_id,
+        )
         return document
 
     def list_documents(self) -> list[DocumentOut]:
@@ -85,6 +134,7 @@ class RagService:
                 chunks=doc.chunks,
                 size_bytes=doc.size_bytes,
                 uploaded_at=doc.uploaded_at,
+                session_id=doc.session_id,
             )
             for doc in self._store.list_documents()
         ]
@@ -93,10 +143,41 @@ class RagService:
         document = self._store.remove_document(document_id)
         if document is None:
             return False
+        with self._sessions_lock:
+            if document.session_id in self._sessions:
+                del self._sessions[document.session_id]
+                self._save_sessions_locked()
         stored = self._settings.uploads_dir / document.stored_filename
         stored.unlink(missing_ok=True)
         logger.info("Deleted document %s (%s).", document_id, document.filename)
         return True
+
+    def get_document_session(self, document_id: str) -> DocumentSessionOut | None:
+        doc = self._store.get_document(document_id)
+        if doc is None:
+            return None
+        return DocumentSessionOut(
+            document_id=doc.id,
+            session_id=doc.session_id,
+            messages=self._history(doc.session_id),
+        )
+
+    def reset_document_session(self, document_id: str) -> DocumentSessionOut | None:
+        doc = self._store.get_document(document_id)
+        if doc is None:
+            return None
+        old_session_id = doc.session_id
+        new_session_id = uuid.uuid4().hex
+        self._store.set_document_session(document_id, new_session_id)
+        with self._sessions_lock:
+            self._sessions.pop(old_session_id, None)
+            self._sessions[new_session_id] = []
+            self._save_sessions_locked()
+        return DocumentSessionOut(
+            document_id=document_id,
+            session_id=new_session_id,
+            messages=[],
+        )
 
     # -- chat ------------------------------------------------------------
 
@@ -113,8 +194,29 @@ class RagService:
             overflow = len(history) - self._settings.max_history_turns * 2
             if overflow > 0:
                 del history[:overflow]
+            self._save_sessions_locked()
 
-    def ask(self, question: str, session_id: str | None, top_k: int) -> AskResponse:
+    def ask(
+        self,
+        question: str,
+        session_id: str | None,
+        top_k: int,
+        document_id: str | None = None,
+    ) -> AskResponse:
+        target_doc_id: str | None = None
+        get_doc = getattr(self._store, "get_document", None)
+        get_doc_by_session = getattr(self._store, "get_document_by_session", None)
+
+        if document_id and callable(get_doc):
+            doc = get_doc(document_id)
+            if doc is not None:
+                target_doc_id = doc.id
+                session_id = doc.session_id
+        elif session_id and callable(get_doc_by_session):
+            doc = get_doc_by_session(session_id)
+            if doc is not None:
+                target_doc_id = doc.id
+
         session_id = session_id or uuid.uuid4().hex
         history = self._history(session_id)
 
@@ -124,7 +226,11 @@ class RagService:
             query_embedding = self._embedder.embed_texts(
                 [question], task_type="retrieval_query"
             )
-            retrieved = self._store.search(query_embedding, top_k=top_k)
+            retrieved = (
+                self._store.search(query_embedding, top_k=top_k, document_id=target_doc_id)
+                if target_doc_id is not None
+                else self._store.search(query_embedding, top_k=top_k)
+            )
             if not retrieved:
                 answer, sources = NOT_FOUND_MESSAGE, []
             else:
