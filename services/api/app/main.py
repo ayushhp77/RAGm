@@ -1,4 +1,4 @@
-"""Seekwell API entry point.
+"""Something About Study API entry point.
 
 Run locally with::
 

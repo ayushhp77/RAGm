@@ -23,7 +23,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "Seekwell API"
+    app_name: str = "Something About Study API"
     app_version: str = "1.0.0"
     environment: str = "development"
     api_prefix: str = "/api/v1"

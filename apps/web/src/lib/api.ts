@@ -1,5 +1,5 @@
 /**
- * Typed client for the Seekwell FastAPI service.
+ * Typed client for the Something About Study FastAPI service.
  *
  * Base URL comes from NEXT_PUBLIC_API_URL (see .env.example); it defaults
  * to the local FastAPI dev server. All errors are normalized to ApiError

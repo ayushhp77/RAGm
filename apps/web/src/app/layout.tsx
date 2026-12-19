@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Seekwell — Editorial Document Intelligence",
+  title: "Something About Study — Editorial Document Intelligence",
   description:
     "Upload PDFs, inspect documents, and ask grounded questions with page-level citations.",
 };

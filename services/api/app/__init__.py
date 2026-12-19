@@ -1,1 +1,1 @@
-"""Seekwell API application package."""
+"""Something About Study API application package."""

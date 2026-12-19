@@ -126,9 +126,9 @@ function LandingHome({
           Read, summarize, and interrogate your PDF documents.
         </h1>
         <p className="mt-3 text-base leading-relaxed text-[#77756F]">
-          Upload textbooks, papers, or technical reports. Seekwell indexes your
-          pages and answers questions strictly from your documents, with
-          verifiable page citations.
+          Upload textbooks, papers, or technical reports. Something About Study
+          indexes your pages and answers questions strictly from your
+          documents, with verifiable page citations.
         </p>
       </div>
 

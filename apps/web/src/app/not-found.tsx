@@ -14,7 +14,7 @@ export default function NotFoundPage() {
         Page not found
       </h1>
       <p className="mt-2 text-sm text-[#77756F]">
-        This route doesn&apos;t exist in Seekwell.
+        This route doesn&apos;t exist in Something About Study.
       </p>
       <Link
         href="/"

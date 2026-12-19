@@ -1,4 +1,4 @@
-# Seekwell — Next.js + Python RAG
+# Something About Study — Next.js + Python RAG
 
 A study assistant that answers questions **only from your uploaded PDFs**, with
 page-level citations. Monorepo layout: Next.js 16 frontend, FastAPI RAG

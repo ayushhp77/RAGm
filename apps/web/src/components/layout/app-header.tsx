@@ -48,7 +48,7 @@ export function AppHeader({
             </span>
             <span className="flex items-baseline gap-2">
               <span className="text-[15px] font-semibold tracking-tight text-[#191919]">
-                Seekwell
+                Something About Study
               </span>
               <span className="hidden font-mono text-[11px] text-[#77756F] sm:inline">
                 Document Intelligence

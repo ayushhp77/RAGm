@@ -1,7 +1,7 @@
-# Seekwell Web (Next.js)
+# Something About Study Web (Next.js)
 
 Next.js 16 (App Router, React 19, Tailwind CSS v4) frontend for the
-Seekwell RAG service in [`services/api`](../../services/api).
+Something About Study RAG service in [`services/api`](../../services/api).
 
 ## Run locally
 

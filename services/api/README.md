@@ -1,4 +1,4 @@
-# Seekwell API (FastAPI + RAG)
+# Something About Study API (FastAPI + RAG)
 
 Python RAG service: PDF upload → text extraction (pypdf) → overlapping chunks →
 Gemini embeddings → FAISS index (persisted to disk) → grounded Gemini answers

@@ -30,7 +30,7 @@ def build_prompt(
             for turn in history[-max_history_turns:]
         )
 
-    return f"""You are Seekwell, an AI learning assistant for students.
+    return f"""You are Something About Study, an AI learning assistant for students.
 Use the context below, which comes from the student's uploaded documents, as
 the only source of truth. Do not use outside or general knowledge. You may
 rephrase or summarize the context in your own words, but every factual claim
